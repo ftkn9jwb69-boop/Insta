@@ -136,8 +136,9 @@ def counter_value(t):
 
 # ---------------------------------------------------------------- mosaic schedule
 rnd = random.Random(7)
-REGIONS = [(.22, .34, .14, .26), (.66, .78, .16, .30), (.24, .36, .44, .56), (.64, .76, .42, .58),
-           (.22, .34, .72, .84), (.66, .78, .70, .84)]
+# centros das fotos bem perto das bordas (podem vazar um pouco para fora da tela)
+REGIONS = [(.10, .22, .08, .22), (.78, .90, .10, .26), (.08, .20, .42, .58), (.80, .92, .40, .58),
+           (.10, .22, .76, .92), (.78, .90, .74, .90)]
 SLOTS = [(.06, .05), (.48, .08), (.08, .38), (.44, .36), (.10, .62), (.46, .60), (.26, .20), (.28, .50)]
 
 def schedule():
@@ -203,7 +204,8 @@ for it in ITEMS:
     reg = REGIONS[it['slot'] % len(REGIONS)]
     x = int(rnd.uniform(reg[0], reg[1]) * W - im0.width / 2)
     y = int(rnd.uniform(reg[2], reg[3]) * H - im0.height / 2)
-    x = max(-40, min(W - im0.width + 40, x)); y = max(30, min(H - im0.height - 30, y))
+    x = max(-int(im0.width * .22), min(W - int(im0.width * .78), x))
+    y = max(-int(im0.height * .12), min(H - int(im0.height * .88), y))
     if it['feat']:   # centralizada, acima do contador
         x = (W - im0.width) // 2; y = int(H * .06)
     if it['n'] in STACK:
@@ -319,6 +321,13 @@ OP = full_frames(op_src, 'null', OP_DUR)
 TOUCA = full_frames(path(65), WARM, TOUCA_DUR)
 
 # ---------------------------------------------------------------- render
+def comp(dst, lay, x, y):
+    """alpha_composite que aceita posição negativa (foto vazando da tela)."""
+    cx, cy = max(0, -x), max(0, -y)
+    if cx >= lay.width or cy >= lay.height:
+        return
+    dst.alpha_composite(lay.crop((cx, cy, lay.width, lay.height)) if cx or cy else lay, (x + cx, y + cy))
+
 def frame(t):
     if t < T_HOLD_END:
         im = bg_at(t).convert('RGBA')
@@ -336,12 +345,12 @@ def frame(t):
             for it in ITEMS:
                 if it['t'] <= t < it['until']:
                     x, y = it['pos']; sh, pad = it['shadow']
-                    im.alpha_composite(sh, (x - pad, y - pad))
+                    comp(im, sh, x - pad, y - pad)
                     if it['vid']:
                         fr = it['frames']; k = int((t - it['t']) * FPS * SPEED.get(it['n'], 1)) % len(fr)
                         im.paste(fr[k], (x, y))
                     else:
-                        if it['img'].mode == 'RGBA': im.alpha_composite(it['img'], (max(0, x), max(0, y)))
+                        if it['img'].mode == 'RGBA': comp(im, it['img'], x, y)
                         else: im.paste(it['img'], (x, y))
         im.alpha_composite(num_layer(counter_value(t)))
         return im
