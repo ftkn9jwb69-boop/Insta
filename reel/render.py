@@ -37,19 +37,22 @@ def path(n):
 CROPS = {
     5: (0, 0, 1, .45), 14: (0, 0, 1, .5),   # 35 agora vai inteira, a pedido
     37: (.3, .12, 1, .62), 38: (0, .2, 1, .75), 50: (0, .25, 1, .7),
-    58: (0, 0, 1, .44), 61: (0, 0, .68, 1), 63: (0, .05, 1, .62),
+    58: (0, 0, 1, .44), 61: (0, 0, .68, 1), 63: (0, .08, 1, .74),
     64: (0, .12, 1, .56),
     74: (0, 0, 1, .55),   # só rostos e mãos, sem as alças
 }
 # vídeos dentro do mosaico: (n, início s, crop)
 VIDS = {29: (0.3, None), 31: (1.0, None), 47: (0.0, None), 48: (0.4, None),
-        59: (0.0, None), 16: (1.15, (.05, .12, .95, .62)), 78: (7.4, None)}
-SPEED = {16: .6}   # olho marejando em câmera lenta
+        59: (0.0, None), 16: (1.15, (.05, .12, .95, .62)), 78: (7.4, None), 66: (0.0, None)}
+SPEED = {16: .6, 66: .5}   # olho marejando em câmera lenta
 # seleção da v2 (escolhida pela autora), fotos e vídeos intercalados
 # 70 -> 36 (balões de luva) sempre juntas e nessa ordem
 # todas as fotos dos arquivos de 15/12 e 16/12 entram no vídeo
-ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 19, 7, 9, 26, 27, 34, 35, 47,
-         54, 37, 76, 72, 38, 40, 79, 48, 77, 42, 73, 57, 78, 59, 74, 61, 62, 64]
+# 19 saiu (no lugar dela, a 55); entram 60, 63 e o vídeo 66
+ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 55, 7, 9, 26, 27, 34, 35, 47,
+         54, 37, 66, 76, 72, 60, 38, 40, 79, 48, 77, 42, 73, 57, 78, 59, 63, 74, 61, 62, 64]
+# a foto seguinte entra por cima de parte desta (desloc. x, y em fração da tela)
+COVER = {36: (70, .22, .16)}
 # aparecem sozinhas e maiores, centralizadas; as seguintes entram por cima delas
 FEATURED = {31, 8, 47, 40, 79, 59, 62, 64}
 # entram inclinadas, em diagonal, logo depois da 8: (graus, x, y em fração da tela)
@@ -59,9 +62,15 @@ CASCADE = {8: (.03, .03), 4: (.23, .30), 5: (.41, .58)}
 STACK = {}   # a 64 fecha sozinha
 LONG = {59: 0.85, 79: 0.5}   # a 79 cai na pausa da música e fica ~2 s   # 79: operando com a minha R-   # fica mais tempo na tela
 
+# 60: nome de outra médica bordado no gorro
+BLURS = {60: [(.62, .28, .86, .41)]}
+
 def load_img(n):
     im = ImageOps.exif_transpose(Image.open(path(n))).convert('RGB')
     c = CROPS.get(n)
+    for b in BLURS.get(n, []):   # desfoca nomes de terceiros
+        w, h = im.size; box = (int(b[0]*w), int(b[1]*h), int(b[2]*w), int(b[3]*h))
+        im.paste(im.crop(box).filter(ImageFilter.GaussianBlur(w * .012)), box)
     if c:
         w, h = im.size
         im = im.crop((int(c[0]*w), int(c[1]*h), int(c[2]*w), int(c[3]*h)))
@@ -170,7 +179,7 @@ def schedule():
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
-HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .38, .4, .18, .04
+HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .34, .36, .15, .03
 ITEMS, LEFT = schedule()
 print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
@@ -215,6 +224,10 @@ for it in ITEMS:
         x = (W - im0.width) // 2; y = int(H * .06)
     if it['n'] in STACK:
         x = (W - im0.width) // 2; y = int(H * STACK[it['n']])
+    if it['n'] in COVER:
+        base = next(o for o in ITEMS if o['n'] == COVER[it['n']][0])
+        x = min(W - im0.width, base['pos'][0] + int(W * COVER[it['n']][1]))
+        y = min(H - im0.height - 20, base['pos'][1] + int(H * COVER[it['n']][2]))
     if it['n'] in CASCADE:
         x, y = int(W * CASCADE[it['n']][0]), int(H * CASCADE[it['n']][1])
     it['pos'] = (x, y)
