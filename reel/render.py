@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v3.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v4.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -72,10 +72,18 @@ def load_vid_frames(n, start, crop, dur, width):
     return [Image.fromarray(a) for a in arr]
 
 # ---------------------------------------------------------------- timeline
-T_TITLE_END = 1.7          # "Essa é minha arte."
-T_CD_START = 2.1           # primeira queda
-T_CD_END = 16.6            # chega em 75
-T_HOLD_END = 17.2          # segura o 75 sozinho, logo entra ela operando
+# Tiques medidos em "FRAGMENTS – Airmow" (segundos desde o 0:00 da música):
+# 1ª onda desacelerando 1,12–7,28; batida forte 7,97; 2ª onda até 11,21.
+SONG_TICKS = [1.12, 1.23, 1.27, 1.32, 1.38, 1.44, 1.49, 1.55, 1.61, 1.68, 1.75, 1.82, 1.90, 1.97,
+              2.05, 2.14, 2.24, 2.33, 2.43, 2.54, 2.65, 2.78, 2.91, 3.05, 3.19, 3.35, 3.53, 3.71,
+              3.92, 4.14, 4.40, 4.66, 4.96, 5.31, 5.70, 6.15, 6.67, 7.28, 7.97, 8.15, 8.22, 8.31,
+              8.39, 8.48, 8.59, 8.68, 8.77, 8.99, 9.10, 9.23, 9.35, 9.48, 9.63, 9.78, 9.97, 10.12,
+              10.53, 10.78, 10.91, 11.21]
+SONG_DROP = 7.97
+T_TITLE_END = 1.08         # "Essa é minha arte."
+T_CD_START = SONG_TICKS[0]
+T_CD_END = SONG_TICKS[-1]  # chega em 75 no último tique
+T_HOLD_END = 11.85         # segura o 75, logo entra ela operando
 OP_START = 0.5             # vídeo 68: ela nítida operando
 OP_DUR = 4.6
 WARM = 'colorbalance=rs=.05:gs=.01:bs=-.06:rm=.04:bm=-.05,eq=brightness=-0.03:saturation=1.05'
@@ -104,7 +112,7 @@ def make_ticks():
     ticks.append(T_CD_END)
     return ticks, eye_t
 
-TICKS, EYE_T = make_ticks()
+TICKS, EYE_T = list(SONG_TICKS), None
 NT = len(TICKS)
 COUNT_AT = [round(TOTAL_DAYS - (TOTAL_DAYS - FINAL_DAYS) * (i / (NT - 1)) ** 0.85) for i in range(NT)]
 COUNT_AT[-1] = FINAL_DAYS
@@ -133,13 +141,14 @@ def schedule():
         u = (t - T_CD_START) / (T_CD_END - T_CD_START)
         isvid = n in VIDS
         feat = n in FEATURED
-        hold = 1.0 if feat else 0.78 if isvid else 0.14 + 0.30 * u ** 1.3
+        hold = HOLD_FEAT if feat else HOLD_VID if isvid else HOLD_A + HOLD_B * u ** 1.3
         nxt = t + hold
         slot = rnd.choice([s for s in range(6) if s != last_slot]); last_slot = slot
         wfrac = .84 if feat else .56 if isvid else rnd.uniform(.46, .58)
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
+HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .6, .45, .04, .12
 ITEMS, LEFT = schedule()
 print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
