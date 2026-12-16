@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v6.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v7.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -32,24 +32,27 @@ def path(n):
 # ---------------------------------------------------------------- material
 # (número, crop normalizado l,t,r,b) — crops escondem campo operatório/pacientes
 CROPS = {
-    5: (0, 0, 1, .45), 14: (0, 0, 1, .5), 35: (.15, .12, .88, .47),
+    5: (0, 0, 1, .45), 14: (0, 0, 1, .5),   # 35 agora vai inteira, a pedido
     37: (.3, .12, 1, .62), 38: (0, .2, 1, .75), 50: (0, .25, 1, .7),
     58: (0, 0, 1, .44), 61: (0, 0, .68, 1), 63: (0, .05, 1, .62),
     64: (0, .12, 1, .56),
-    71: (0, .22, 1, .6), 69: (0, .28, 1, .7),   # nascer do sol / lua no mar, na horizontal
+    74: (0, 0, 1, .55),   # só rostos e mãos, sem as alças
 }
 # vídeos dentro do mosaico: (n, início s, crop)
 VIDS = {29: (0.3, None), 31: (1.0, None), 47: (0.0, None), 48: (0.4, None),
-        59: (0.0, None), 16: (1.15, (.05, .12, .95, .62))}
+        59: (0.0, None), 16: (1.15, (.05, .12, .95, .62)), 78: (7.4, None)}
 SPEED = {16: .6}   # olho marejando em câmera lenta
 # seleção da v2 (escolhida pela autora), fotos e vídeos intercalados
 # 70 -> 36 (balões de luva) sempre juntas e nessa ordem
-ORDER = [31, 5, 8, 70, 36, 16, 10, 29, 19, 21, 26, 27, 34, 35, 47, 37, 40, 48,
-         42, 57, 58, 59, 61, 62, 64, 71, 69]
+ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 19, 9, 26, 27, 34, 35, 47,
+         37, 76, 38, 40, 48, 77, 42, 73, 57, 78, 59, 74, 61, 62, 64]
 # aparecem sozinhas e maiores, centralizadas; as seguintes entram por cima delas
-FEATURED = {8, 47, 40, 62, 64}
+FEATURED = {31, 8, 47, 40, 59, 62, 64}
+# entram inclinadas, em diagonal, logo depois da 8: (graus, x, y em fração da tela)
+TILT = {4: (-7, .40, .22), 5: (6, .03, .50)}
 # fim da contagem: três fotos na horizontal empilhadas (64 fica, 71 e 69 entram embaixo)
-STACK = {64: .05, 71: .35, 69: .65}
+STACK = {}   # a 64 fecha sozinha
+LONG = {59: 1.3}   # fica mais tempo na tela
 
 def load_img(n):
     im = ImageOps.exif_transpose(Image.open(path(n))).convert('RGB')
@@ -154,17 +157,25 @@ def schedule():
             hold = .7 if feat else .3
         if n in STACK:
             hold = .3
+        hold = LONG.get(n, hold)
         nxt = t + hold
         slot = rnd.choice([s for s in range(6) if s != last_slot]); last_slot = slot
         wfrac = .84 if feat or n in STACK else .56 if isvid else rnd.uniform(.46, .58)
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
-HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .5, .8, .38, .1
+HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .4, .5, .2, .05
 ITEMS, LEFT = schedule()
 print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
 # preparar tiles
+def shadowed_alpha(im):
+    pad = 30
+    sh = Image.new('RGBA', (im.width + 2*pad, im.height + 2*pad), (0, 0, 0, 0))
+    m = Image.new('L', sh.size, 0); m.paste(im.split()[3].point(lambda v: int(v * .47)), (pad, pad + 10))
+    sh.putalpha(m.filter(ImageFilter.GaussianBlur(18)))
+    return sh, pad
+
 def shadowed(im):
     pad = 30
     sh = Image.new('RGBA', (im.width + 2*pad, im.height + 2*pad), (0, 0, 0, 0))
@@ -197,8 +208,12 @@ for it in ITEMS:
         x = (W - im0.width) // 2; y = int(H * .06)
     if it['n'] in STACK:
         x = (W - im0.width) // 2; y = int(H * STACK[it['n']])
+    if it['n'] in TILT:
+        ang, fx, fy = TILT[it['n']]
+        im0 = im0.convert('RGBA').rotate(ang, Image.BICUBIC, expand=True)
+        it['img'] = im0; x, y = int(W * fx), int(H * fy)
     it['pos'] = (x, y)
-    it['shadow'] = shadowed(im0)
+    it['shadow'] = shadowed(im0) if im0.mode != 'RGBA' else shadowed_alpha(im0)
 
 MAXVIS = 4
 _st = [o['t'] for o in ITEMS if o['n'] in STACK]
@@ -326,7 +341,8 @@ def frame(t):
                         fr = it['frames']; k = int((t - it['t']) * FPS * SPEED.get(it['n'], 1)) % len(fr)
                         im.paste(fr[k], (x, y))
                     else:
-                        im.paste(it['img'], (x, y))
+                        if it['img'].mode == 'RGBA': im.alpha_composite(it['img'], (max(0, x), max(0, y)))
+                        else: im.paste(it['img'], (x, y))
         im.alpha_composite(num_layer(counter_value(t)))
         return im
     if t < T_OP_END:
