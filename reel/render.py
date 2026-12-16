@@ -90,7 +90,7 @@ T_CD_END = SONG_TICKS[-1]  # chega em 75 no último tique
 T_HOLD_END = 18.6          # segura o 75, logo entra ela operando
 OP_START = 0.5             # vídeo 68: ela nítida operando
 OP_DUR = 4.6
-WARM = 'colorbalance=rs=.05:gs=.01:bs=-.06:rm=.04:bm=-.05,eq=brightness=-0.03:saturation=1.05'
+WARM = 'colorbalance=rs=.05:gs=.01:bs=-.06:rm=.04:bm=-.05,eq=brightness=-0.02:saturation=1.22:contrast=1.04'
 T_OP_END = T_HOLD_END + OP_DUR
 TOUCA_DUR = 3.2
 T_END = T_OP_END + TOUCA_DUR + 0.5   # congela o último quadro um pouco
@@ -209,7 +209,7 @@ EYE_FRAMES = []
 # ---------------------------------------------------------------- fundo e textos
 bg = ImageOps.exif_transpose(Image.open(path(25))).convert('RGB')
 bg = ImageOps.fit(bg, (W, H), Image.LANCZOS, centering=(.5, .4))
-bg = ImageEnhance.Color(bg).enhance(.75)
+bg = ImageEnhance.Color(bg).enhance(1.0)
 bg = ImageEnhance.Brightness(bg).enhance(.62)
 r, g, b = bg.split()
 bg = Image.merge('RGB', (r.point(lambda v: min(255, v * 1.08 + 3)), g.point(lambda v: v * 1.0), b.point(lambda v: v * .86)))  # tom quente
