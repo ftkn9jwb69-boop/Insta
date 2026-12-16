@@ -46,15 +46,15 @@ SPEED = {16: .6}   # olho marejando em câmera lenta
 # 70 -> 36 (balões de luva) sempre juntas e nessa ordem
 # todas as fotos dos arquivos de 15/12 e 16/12 entram no vídeo
 ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 19, 7, 9, 26, 27, 34, 35, 47,
-         54, 37, 76, 72, 38, 40, 48, 77, 42, 73, 57, 78, 59, 74, 61, 62, 64]
+         54, 37, 76, 72, 38, 40, 79, 48, 77, 42, 73, 57, 78, 59, 74, 61, 62, 64]
 # aparecem sozinhas e maiores, centralizadas; as seguintes entram por cima delas
-FEATURED = {31, 8, 47, 40, 59, 62, 64}
+FEATURED = {31, 8, 47, 40, 79, 59, 62, 64}
 # entram inclinadas, em diagonal, logo depois da 8: (graus, x, y em fração da tela)
 # escadinha em diagonal: 8 no alto à esquerda, 4 no meio, 5 embaixo à direita (x, y do canto)
 CASCADE = {8: (.03, .03), 4: (.23, .30), 5: (.41, .58)}
 # fim da contagem: três fotos na horizontal empilhadas (64 fica, 71 e 69 entram embaixo)
 STACK = {}   # a 64 fecha sozinha
-LONG = {59: 1.3}   # fica mais tempo na tela
+LONG = {59: 0.85, 79: 0.5}   # a 79 cai na pausa da música e fica ~2 s   # 79: operando com a minha R-   # fica mais tempo na tela
 
 def load_img(n):
     im = ImageOps.exif_transpose(Image.open(path(n))).convert('RGB')
@@ -167,7 +167,7 @@ def schedule():
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
-HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .4, .5, .2, .05
+HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .38, .4, .18, .04
 ITEMS, LEFT = schedule()
 print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
