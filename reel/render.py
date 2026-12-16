@@ -305,7 +305,7 @@ for yy in range(int(H * .42)):
     _ga[H - 1 - yy, :] = int(200 * (1 - yy / (H * .42)) ** 1.2)   # escurece embaixo
 GRAD.putalpha(Image.fromarray(_ga))
 # frase entra linha a linha enquanto ela opera
-PH_LINES = [f'{FINAL_DAYS} dias para continuar', 'vestindo a minha', 'roupa mais cara...']
+PH_LINES = [f'{FINAL_DAYS} dias para continuar', 'usando minha', 'roupa mais cara...']
 PH_AT = [0.25, 1.1, 1.95]
 _full = text_layer([(l, F_PHRASE) for l in PH_LINES], None, 22, CAP_Y)
 _hs = [F_PHRASE.getbbox(l)[3] - F_PHRASE.getbbox(l)[1] for l in PH_LINES]
