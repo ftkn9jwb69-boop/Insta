@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v4.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v5.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -78,12 +78,16 @@ SONG_TICKS = [1.12, 1.23, 1.27, 1.32, 1.38, 1.44, 1.49, 1.55, 1.61, 1.68, 1.75, 
               2.05, 2.14, 2.24, 2.33, 2.43, 2.54, 2.65, 2.78, 2.91, 3.05, 3.19, 3.35, 3.53, 3.71,
               3.92, 4.14, 4.40, 4.66, 4.96, 5.31, 5.70, 6.15, 6.67, 7.28, 7.97, 8.15, 8.22, 8.31,
               8.39, 8.48, 8.59, 8.68, 8.77, 8.99, 9.10, 9.23, 9.35, 9.48, 9.63, 9.78, 9.97, 10.12,
-              10.53, 10.78, 10.91, 11.21]
+              10.53, 10.78, 10.91, 11.21,
+              # depois dos 12 s (2ª gravação, começa em 0:12,75): batidas, depois rufar até ~18,2
+              12.98, 13.37, 13.70, 14.06, 14.41, 14.78, 15.16, 15.25, 15.50, 15.58, 15.66, 15.75,
+              15.84, 16.02, 16.12, 16.20, 16.29, 16.38, 16.49, 16.59, 16.71, 16.80, 16.91, 17.01,
+              17.14, 17.24, 17.36, 17.51, 17.60, 17.74, 17.87, 18.01, 18.16]
 SONG_DROP = 7.97
 T_TITLE_END = 1.08         # "Essa é minha arte."
 T_CD_START = SONG_TICKS[0]
 T_CD_END = SONG_TICKS[-1]  # chega em 75 no último tique
-T_HOLD_END = 11.85         # segura o 75, logo entra ela operando
+T_HOLD_END = 18.6          # segura o 75, logo entra ela operando
 OP_START = 0.5             # vídeo 68: ela nítida operando
 OP_DUR = 4.6
 WARM = 'colorbalance=rs=.05:gs=.01:bs=-.06:rm=.04:bm=-.05,eq=brightness=-0.03:saturation=1.05'
@@ -142,13 +146,15 @@ def schedule():
         isvid = n in VIDS
         feat = n in FEATURED
         hold = HOLD_FEAT if feat else HOLD_VID if isvid else HOLD_A + HOLD_B * u ** 1.3
+        if t >= 15.4:   # no rufar: entram mais seguidas, mas cada uma fica na tela por ~4 entradas
+            hold = .7 if feat else .3
         nxt = t + hold
         slot = rnd.choice([s for s in range(6) if s != last_slot]); last_slot = slot
         wfrac = .84 if feat else .56 if isvid else rnd.uniform(.46, .58)
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
-HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .6, .45, .04, .12
+HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .95, .85, .42, .12
 ITEMS, LEFT = schedule()
 print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
@@ -192,7 +198,7 @@ for i, it in enumerate(ITEMS):
     if EYE_T and it['t'] < EYE_T:
         it['until'] = min(it['until'], EYE_T)
     if it['feat']:   # some quando entra a próxima
-        it['until'] = ITEMS[i + 1]['t'] if i + 1 < len(ITEMS) else T_CD_END
+        it['until'] = ITEMS[i + 1]['t'] if i + 1 < len(ITEMS) else T_HOLD_END - .25
     else:            # e a destacada limpa a tela
         nf_ = [o['t'] for o in ITEMS[i + 1:] if o['feat']]
         if nf_:
