@@ -10,13 +10,14 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v1.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v2.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
 TOTAL_DAYS, FINAL_DAYS = 1095, 75
-FB = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'
-FSB = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
+FD = os.path.dirname(os.path.abspath(__file__)) + '/fonts/'
+FSERIF = FD + 'InstrumentSerif-Regular.ttf'
+FITAL = FD + 'InstrumentSerif-Italic.ttf'
 
 def path(n):
     for lote in sorted(os.listdir(M)):
@@ -31,17 +32,20 @@ def path(n):
 # ---------------------------------------------------------------- material
 # (número, crop normalizado l,t,r,b) — crops escondem campo operatório/pacientes
 CROPS = {
-    5: (0, 0, 1, .45), 14: (0, 0, 1, .5), 35: (.15, .18, .88, .6),
+    5: (0, 0, 1, .45), 14: (0, 0, 1, .5), 35: (.15, .12, .88, .47),
     37: (.3, .12, 1, .62), 38: (0, .2, 1, .75), 50: (0, .25, 1, .7),
     58: (0, 0, 1, .44), 61: (0, 0, .68, 1), 63: (0, .05, 1, .62),
     64: (0, .12, 1, .56),
 }
 # vídeos dentro do mosaico: (n, início s, crop)
-VIDS = {28: (0.2, None), 29: (0.3, None), 30: (0.5, None), 31: (1.0, None),
-        47: (0.0, None), 59: (0.0, None), 16: (1.15, (.05, .12, .95, .62))}
-ORDER = [1, 3, 4, 31, 5, 6, 7, 8, 10, 11, 12, 13, 14, 18, 19, 21,
-         24, 26, 27, 28, 29, 30, 34, 35, 36, 37, 38, 'EYE', 40, 41, 42,
-         44, 45, 46, 47, 50, 51, 52, 53, 54, 56, 57, 58, 59, 61, 62, 63, 64]
+VIDS = {29: (0.3, None), 31: (1.0, None), 47: (0.0, None), 48: (0.4, None),
+        59: (0.0, None), 16: (1.15, (.05, .12, .95, .62))}
+SPEED = {16: .6}   # olho marejando em câmera lenta
+# seleção da v2 (escolhida pela autora), fotos e vídeos intercalados
+ORDER = [31, 16, 5, 8, 10, 29, 19, 21, 26, 27, 34, 35, 47, 37, 40, 48,
+         42, 57, 58, 59, 61, 62, 64]
+# aparecem sozinhas e maiores, centralizadas
+FEATURED = {8, 47, 40, 62, 64}
 
 def load_img(n):
     im = ImageOps.exif_transpose(Image.open(path(n))).convert('RGB')
@@ -68,16 +72,17 @@ def load_vid_frames(n, start, crop, dur, width):
     return [Image.fromarray(a) for a in arr]
 
 # ---------------------------------------------------------------- timeline
-T_TITLE_END = 1.7          # "THIS IS MY ART."
+T_TITLE_END = 1.7          # "Essa é minha arte."
 T_CD_START = 2.1           # primeira queda
-T_CD_END = 16.4            # chega em 75
-T_HOLD_END = 17.6          # segura o 75 sozinho
-OP_DUR = 2.57              # vídeo operando (66 desacelerado)
+T_CD_END = 16.6            # chega em 75
+T_HOLD_END = 17.7          # segura o 75 sozinho
+OP_START = 0.5             # vídeo 68: ela nítida operando
+OP_DUR = 3.5
 T_OP_END = T_HOLD_END + OP_DUR
 TOUCA_DUR = 3.2
 T_END = T_OP_END + TOUCA_DUR + 0.5   # congela o último quadro um pouco
-EYE_AT_FRAC = 0.6
-EYE_PAUSE = 1.5
+EYE_AT_FRAC = 9      # olho agora é quadrinho do mosaico, sem pausa
+EYE_PAUSE = 1.6
 
 def make_ticks():
     ticks, t, eye_t = [], T_CD_START, None
@@ -126,15 +131,16 @@ def schedule():
         n = order[k]; k += 1
         u = (t - T_CD_START) / (T_CD_END - T_CD_START)
         isvid = n in VIDS
-        hold = 0.9 if isvid else 0.24 * u ** 1.5
+        feat = n in FEATURED
+        hold = 1.0 if feat else 0.78 if isvid else 0.14 + 0.30 * u ** 1.3
         nxt = t + hold
         slot = rnd.choice([s for s in range(6) if s != last_slot]); last_slot = slot
-        wfrac = rnd.uniform(.44, .56) if not isvid else .56
-        items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid))
+        wfrac = .84 if feat else .56 if isvid else rnd.uniform(.46, .58)
+        items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
 ITEMS, LEFT = schedule()
-print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT} olho={EYE_T:.2f}s')
+print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
 # preparar tiles
 def shadowed(im):
@@ -155,8 +161,9 @@ for it in ITEMS:
     else:
         im0 = load_img(it['n'])
         th = int(tw * im0.height / im0.width)
-        if th > H * .42:
-            th = int(H * .42); tw = int(th * im0.width / im0.height)
+        lim = .62 if it['feat'] else .42
+        if th > H * lim:
+            th = int(H * lim); tw = int(th * im0.width / im0.height)
         im0 = im0.resize((tw, th), Image.LANCZOS)
         it['img'] = im0
     it['size'] = im0.size
@@ -164,6 +171,8 @@ for it in ITEMS:
     x = int(rnd.uniform(reg[0], reg[1]) * W - im0.width / 2)
     y = int(rnd.uniform(reg[2], reg[3]) * H - im0.height / 2)
     x = max(-40, min(W - im0.width + 40, x)); y = max(30, min(H - im0.height - 30, y))
+    if it['feat']:   # centralizada, acima do contador
+        x = (W - im0.width) // 2; y = int(H * .06)
     it['pos'] = (x, y)
     it['shadow'] = shadowed(im0)
 
@@ -172,8 +181,14 @@ for i, it in enumerate(ITEMS):
     it['until'] = ITEMS[i + MAXVIS]['t'] if i + MAXVIS < len(ITEMS) else T_CD_END
     if EYE_T and it['t'] < EYE_T:
         it['until'] = min(it['until'], EYE_T)
+    if it['feat']:   # some quando entra a próxima
+        it['until'] = ITEMS[i + 1]['t'] if i + 1 < len(ITEMS) else T_CD_END
+    else:            # e a destacada limpa a tela
+        nf_ = [o['t'] for o in ITEMS[i + 1:] if o['feat']]
+        if nf_:
+            it['until'] = min(it['until'], nf_[0])
 
-EYE_FRAMES = load_vid_frames(16, VIDS[16][0], VIDS[16][1], 1.0, int(W * .86))
+EYE_FRAMES = []
 
 # ---------------------------------------------------------------- fundo e textos
 bg = ImageOps.exif_transpose(Image.open(path(25))).convert('RGB')
@@ -206,10 +221,11 @@ def text_layer(lines, font, spacing, cy, shadow=True):
         sh.alpha_composite(lay); lay = sh
     return lay
 
-F_ART = ImageFont.truetype(FB, 168)
-TITLE = text_layer([(w, F_ART) for w in ['THIS', 'IS', 'MY', 'ART.']], None, 28, H * .45)
-F_NUM = ImageFont.truetype(FB, 300)
-F_DIAS = ImageFont.truetype(FSB, 78)
+F_ART = ImageFont.truetype(FSERIF, 190)
+F_ART_I = ImageFont.truetype(FITAL, 190)
+TITLE = text_layer([('Essa é', F_ART), ('minha arte.', F_ART_I)], None, 30, H * .45)
+F_NUM = ImageFont.truetype(FSERIF, 380)
+F_DIAS = ImageFont.truetype(FITAL, 96)
 _num_cache = {}
 def num_layer(v):
     if v not in _num_cache:
@@ -217,8 +233,8 @@ def num_layer(v):
         _num_cache[v] = text_layer([(s, F_NUM), ('dias', F_DIAS)], None, 34, H * .46)
     return _num_cache[v]
 
-F_PHRASE = ImageFont.truetype(FSB, 68)
-F_FINAL = ImageFont.truetype(FB, 96)
+F_PHRASE = ImageFont.truetype(FSERIF, 84)
+F_FINAL = ImageFont.truetype(FITAL, 128)
 GRAD = Image.new('RGBA', (W, H), (0, 0, 0, 0))
 _ga = np.zeros((H, W), np.uint8)
 for yy in range(int(H * .42)):
@@ -234,10 +250,12 @@ def full_frames(src, vf, dur):
     arr = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3)
     return arr
 
-op_src = os.path.join(TMP, 'op66.mp4')
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', path(66), '-vf',
-                'crop=777:1382:0:0,scale=1080:1920,minterpolate=fps=60:mi_mode=mci,setpts=2*PTS',
-                '-r', '30', '-an', '-c:v', 'libx264', '-crf', '14', op_src], check=True)
+# 68 em quadro inteiro; desfoca só a gaze/incisão embaixo (576x1024)
+op_src = os.path.join(TMP, 'op68.mp4')
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(OP_START), '-t', str(OP_DUR + .2), '-i', path(68),
+                '-filter_complex', '[0:v]split[a][b];[b]crop=290:130:286:780,boxblur=18:2[g];[a][g]overlay=286:780,'
+                'scale=1080:1920:flags=lanczos,unsharp=5:5:0.5',
+                '-an', '-c:v', 'libx264', '-crf', '12', op_src], check=True)
 OP = full_frames(op_src, 'null', OP_DUR)
 TOUCA = full_frames(path(65), 'null', TOUCA_DUR)
 
@@ -261,7 +279,7 @@ def frame(t):
                     x, y = it['pos']; sh, pad = it['shadow']
                     im.alpha_composite(sh, (x - pad, y - pad))
                     if it['vid']:
-                        fr = it['frames']; k = int((t - it['t']) * FPS) % len(fr)
+                        fr = it['frames']; k = int((t - it['t']) * FPS * SPEED.get(it['n'], 1)) % len(fr)
                         im.paste(fr[k], (x, y))
                     else:
                         im.paste(it['img'], (x, y))
@@ -332,3 +350,8 @@ for fi in range(nf):
     p.stdin.write(frame(fi / FPS).convert('RGB').tobytes())
 p.stdin.close(); p.wait()
 print('ok', OUT, f'{T_END:.1f}s')
+
+# versão sem som, para pôr "FRAGMENTS – Airmow" direto no Instagram
+mute = OUT.replace('.mp4', '_sem_musica.mp4')
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', OUT, '-an', '-c:v', 'copy', '-movflags', '+faststart', mute], check=True)
+print('ok', mute)
