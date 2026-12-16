@@ -75,9 +75,10 @@ def load_vid_frames(n, start, crop, dur, width):
 T_TITLE_END = 1.7          # "Essa é minha arte."
 T_CD_START = 2.1           # primeira queda
 T_CD_END = 16.6            # chega em 75
-T_HOLD_END = 17.7          # segura o 75 sozinho
+T_HOLD_END = 17.2          # segura o 75 sozinho, logo entra ela operando
 OP_START = 0.5             # vídeo 68: ela nítida operando
-OP_DUR = 3.5
+OP_DUR = 4.6
+WARM = 'colorbalance=rs=.05:gs=.01:bs=-.06:rm=.04:bm=-.05,eq=brightness=-0.03:saturation=1.05'
 T_OP_END = T_HOLD_END + OP_DUR
 TOUCA_DUR = 3.2
 T_END = T_OP_END + TOUCA_DUR + 0.5   # congela o último quadro um pouco
@@ -193,10 +194,10 @@ EYE_FRAMES = []
 # ---------------------------------------------------------------- fundo e textos
 bg = ImageOps.exif_transpose(Image.open(path(25))).convert('RGB')
 bg = ImageOps.fit(bg, (W, H), Image.LANCZOS, centering=(.5, .4))
-bg = ImageEnhance.Color(bg).enhance(.55)
-bg = ImageEnhance.Brightness(bg).enhance(.72)
+bg = ImageEnhance.Color(bg).enhance(.75)
+bg = ImageEnhance.Brightness(bg).enhance(.62)
 r, g, b = bg.split()
-bg = Image.merge('RGB', (r.point(lambda v: v * .94), g, b.point(lambda v: min(255, v * 1.06 + 4))))
+bg = Image.merge('RGB', (r.point(lambda v: min(255, v * 1.08 + 3)), g.point(lambda v: v * 1.0), b.point(lambda v: v * .86)))  # tom quente
 
 def bg_at(t):
     z = 1 + 0.07 * min(t / T_HOLD_END, 1)
@@ -240,8 +241,16 @@ _ga = np.zeros((H, W), np.uint8)
 for yy in range(int(H * .42)):
     _ga[yy, :] = int(150 * (1 - yy / (H * .42)) ** 1.3)
 GRAD.putalpha(Image.fromarray(_ga))
-PHRASE = text_layer([(l, F_PHRASE) for l in ['75 dias para continuar', 'vestindo a minha', 'roupa mais cara.']], None, 22, H * .15)
-FINAL = text_layer([('Agora, cirurgiã.', F_FINAL)], None, 0, H * .15)
+# frase entra linha a linha enquanto ela opera
+PH_LINES = ['75 dias para continuar', 'vestindo a minha', 'roupa mais cara...']
+PH_AT = [0.25, 1.1, 1.95]
+def phrase_layer(nlines):
+    return text_layer([(l if i < nlines else ' ', F_PHRASE) for i, l in enumerate(PH_LINES)], None, 22, H * .15)
+PHRASES = [None] + [phrase_layer(k) for k in (1, 2, 3)]
+FINAL_AT = OP_DUR - 1.3   # "Mas agora, como cirurgiã." ainda no fim da cirurgia
+FINAL = text_layer([('Mas agora,', F_FINAL), ('como cirurgiã.', F_FINAL)], None, 16, H * .15)
+def fade(lay, a):
+    l = lay.copy(); l.putalpha(l.split()[3].point(lambda v: int(v * a))); return l
 
 # ---------------------------------------------------------------- clipes em tela cheia
 def full_frames(src, vf, dur):
@@ -254,10 +263,10 @@ def full_frames(src, vf, dur):
 op_src = os.path.join(TMP, 'op68.mp4')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(OP_START), '-t', str(OP_DUR + .2), '-i', path(68),
                 '-filter_complex', '[0:v]split[a][b];[b]crop=290:130:286:780,boxblur=18:2[g];[a][g]overlay=286:780,'
-                'scale=1080:1920:flags=lanczos,unsharp=5:5:0.5',
+                'scale=1080:1920:flags=lanczos,unsharp=5:5:0.5,' + WARM,
                 '-an', '-c:v', 'libx264', '-crf', '12', op_src], check=True)
 OP = full_frames(op_src, 'null', OP_DUR)
-TOUCA = full_frames(path(65), 'null', TOUCA_DUR)
+TOUCA = full_frames(path(65), WARM, TOUCA_DUR)
 
 # ---------------------------------------------------------------- render
 def frame(t):
@@ -288,15 +297,25 @@ def frame(t):
     if t < T_OP_END:
         k = min(int((t - T_HOLD_END) * FPS), len(OP) - 1)
         im = Image.fromarray(OP[k]).convert('RGBA')
-        im.alpha_composite(GRAD); im.alpha_composite(PHRASE)
+        lt = t - T_HOLD_END
+        if lt < 0.3:   # 75 dissolve para a cirurgia
+            prev = frame(T_HOLD_END - 1e-3).convert('RGB')
+            im = Image.blend(prev, im.convert('RGB'), lt / 0.3).convert('RGBA')
+        im.alpha_composite(GRAD)
+        n = sum(lt >= a for a in PH_AT)
+        if n and lt < FINAL_AT:
+            base = PHRASES[n - 1] if n > 1 else None
+            if base: im.alpha_composite(base)
+            im.alpha_composite(fade(PHRASES[n], min(1, (lt - PH_AT[n - 1]) / 0.4)) if n == 1 else
+                               fade(PHRASES[n], min(1, (lt - PH_AT[n - 1]) / 0.4)))
+        elif lt >= FINAL_AT:
+            a = min(1, (lt - FINAL_AT) / 0.35)
+            im.alpha_composite(fade(PHRASES[3], 1 - a))
+            im.alpha_composite(fade(FINAL, a))
         return im
     k = min(int((t - T_OP_END) * FPS), len(TOUCA) - 1)
     im = Image.fromarray(TOUCA[k]).convert('RGBA')
-    if t > T_OP_END + 0.9:
-        a = min(1, (t - T_OP_END - 0.9) / 0.35)
-        gg = GRAD.copy(); gg.putalpha(gg.split()[3].point(lambda v: int(v * a))); im.alpha_composite(gg)
-        f = FINAL.copy(); f.putalpha(f.split()[3].point(lambda v: int(v * a)))
-        im.alpha_composite(f)
+    im.alpha_composite(GRAD); im.alpha_composite(FINAL)
     return im
 
 # ---------------------------------------------------------------- áudio
