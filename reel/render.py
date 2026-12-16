@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v5.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v6.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -36,16 +36,20 @@ CROPS = {
     37: (.3, .12, 1, .62), 38: (0, .2, 1, .75), 50: (0, .25, 1, .7),
     58: (0, 0, 1, .44), 61: (0, 0, .68, 1), 63: (0, .05, 1, .62),
     64: (0, .12, 1, .56),
+    71: (0, .22, 1, .6), 69: (0, .28, 1, .7),   # nascer do sol / lua no mar, na horizontal
 }
 # vídeos dentro do mosaico: (n, início s, crop)
 VIDS = {29: (0.3, None), 31: (1.0, None), 47: (0.0, None), 48: (0.4, None),
         59: (0.0, None), 16: (1.15, (.05, .12, .95, .62))}
 SPEED = {16: .6}   # olho marejando em câmera lenta
 # seleção da v2 (escolhida pela autora), fotos e vídeos intercalados
-ORDER = [31, 16, 5, 8, 10, 29, 19, 21, 26, 27, 34, 35, 47, 37, 40, 48,
-         42, 57, 58, 59, 61, 62, 64]
-# aparecem sozinhas e maiores, centralizadas
+# 70 -> 36 (balões de luva) sempre juntas e nessa ordem
+ORDER = [31, 5, 8, 70, 36, 16, 10, 29, 19, 21, 26, 27, 34, 35, 47, 37, 40, 48,
+         42, 57, 58, 59, 61, 62, 64, 71, 69]
+# aparecem sozinhas e maiores, centralizadas; as seguintes entram por cima delas
 FEATURED = {8, 47, 40, 62, 64}
+# fim da contagem: três fotos na horizontal empilhadas (64 fica, 71 e 69 entram embaixo)
+STACK = {64: .05, 71: .35, 69: .65}
 
 def load_img(n):
     im = ImageOps.exif_transpose(Image.open(path(n))).convert('RGB')
@@ -136,7 +140,7 @@ SLOTS = [(.06, .05), (.48, .08), (.08, .38), (.44, .36), (.10, .62), (.46, .60),
 def schedule():
     items, nxt, k, last_slot = [], 0, 0, None
     order = [o for o in ORDER if o != 'EYE']
-    for i, t in enumerate(TICKS[1:-2], 1):
+    for i, t in enumerate(TICKS[1:-1], 1):
         if EYE_T and EYE_T - 0.05 <= t < EYE_T + EYE_PAUSE:
             continue
         if t < nxt or k >= len(order):
@@ -148,13 +152,15 @@ def schedule():
         hold = HOLD_FEAT if feat else HOLD_VID if isvid else HOLD_A + HOLD_B * u ** 1.3
         if t >= 15.4:   # no rufar: entram mais seguidas, mas cada uma fica na tela por ~4 entradas
             hold = .7 if feat else .3
+        if n in STACK:
+            hold = .3
         nxt = t + hold
         slot = rnd.choice([s for s in range(6) if s != last_slot]); last_slot = slot
-        wfrac = .84 if feat else .56 if isvid else rnd.uniform(.46, .58)
+        wfrac = .84 if feat or n in STACK else .56 if isvid else rnd.uniform(.46, .58)
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
-HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .95, .85, .42, .12
+HOLD_FEAT, HOLD_VID, HOLD_A, HOLD_B = .5, .8, .38, .1
 ITEMS, LEFT = schedule()
 print(f'ticks={NT} itens={len(ITEMS)} sobraram={LEFT}')
 
@@ -177,7 +183,7 @@ for it in ITEMS:
     else:
         im0 = load_img(it['n'])
         th = int(tw * im0.height / im0.width)
-        lim = .62 if it['feat'] else .42
+        lim = .62 if it['feat'] or it['n'] in STACK else .42
         if th > H * lim:
             th = int(H * lim); tw = int(th * im0.width / im0.height)
         im0 = im0.resize((tw, th), Image.LANCZOS)
@@ -189,20 +195,28 @@ for it in ITEMS:
     x = max(-40, min(W - im0.width + 40, x)); y = max(30, min(H - im0.height - 30, y))
     if it['feat']:   # centralizada, acima do contador
         x = (W - im0.width) // 2; y = int(H * .06)
+    if it['n'] in STACK:
+        x = (W - im0.width) // 2; y = int(H * STACK[it['n']])
     it['pos'] = (x, y)
     it['shadow'] = shadowed(im0)
 
 MAXVIS = 4
+_st = [o['t'] for o in ITEMS if o['n'] in STACK]
+_stack2 = _st[1] if len(_st) > 1 else None
 for i, it in enumerate(ITEMS):
     it['until'] = ITEMS[i + MAXVIS]['t'] if i + MAXVIS < len(ITEMS) else T_CD_END
     if EYE_T and it['t'] < EYE_T:
         it['until'] = min(it['until'], EYE_T)
-    if it['feat']:   # some quando entra a próxima
-        it['until'] = ITEMS[i + 1]['t'] if i + 1 < len(ITEMS) else T_HOLD_END - .25
+    if it['feat']:   # fica enquanto as próximas entram por cima
+        it['until'] = ITEMS[i + 5]['t'] if i + 5 < len(ITEMS) else T_HOLD_END - .25
     else:            # e a destacada limpa a tela
         nf_ = [o['t'] for o in ITEMS[i + 1:] if o['feat']]
         if nf_:
             it['until'] = min(it['until'], nf_[0])
+    if it['n'] in STACK:   # as três horizontais ficam até a cena final
+        it['until'] = T_HOLD_END - .25
+    elif _stack2 is not None:   # quando a 2ª horizontal entra, só ficam as horizontais
+        it['until'] = min(it['until'], _stack2)
 
 EYE_FRAMES = []
 
@@ -250,25 +264,26 @@ def num_layer(v):
     return _num_cache[v]
 
 F_PHRASE = ImageFont.truetype(FSERIF, 92)
-F_FINAL = ImageFont.truetype(FITAL, 128)
+F_FINAL = ImageFont.truetype(FSERIF, 128)
+CAP_Y = H * .84   # legenda no pé da tela
 GRAD = Image.new('RGBA', (W, H), (0, 0, 0, 0))
 _ga = np.zeros((H, W), np.uint8)
 for yy in range(int(H * .42)):
-    _ga[yy, :] = int(185 * (1 - yy / (H * .42)) ** 1.2)
+    _ga[H - 1 - yy, :] = int(200 * (1 - yy / (H * .42)) ** 1.2)   # escurece embaixo
 GRAD.putalpha(Image.fromarray(_ga))
 # frase entra linha a linha enquanto ela opera
 PH_LINES = ['75 dias para continuar', 'vestindo a minha', 'roupa mais cara...']
 PH_AT = [0.25, 1.1, 1.95]
-_full = text_layer([(l, F_PHRASE) for l in PH_LINES], None, 22, H * .15)
+_full = text_layer([(l, F_PHRASE) for l in PH_LINES], None, 22, CAP_Y)
 _hs = [F_PHRASE.getbbox(l)[3] - F_PHRASE.getbbox(l)[1] for l in PH_LINES]
-_y0 = H * .15 - (sum(_hs) + 22 * 2) / 2
+_y0 = CAP_Y - (sum(_hs) + 22 * 2) / 2
 LINE_LAYERS = []
 for i in range(3):   # cada linha recortada do mesmo layout, para não pular de posição
     top = _y0 + sum(_hs[:i]) + 22 * i - 11; bot = top + _hs[i] + 22
     m = Image.new('L', (W, H), 0); ImageDraw.Draw(m).rectangle([0, top - 6, W, bot + 6], fill=255)
     l = Image.new('RGBA', (W, H), (0, 0, 0, 0)); l.paste(_full, (0, 0), m); LINE_LAYERS.append(l)
 FINAL_AT = OP_DUR - 1.3   # "Mas agora, como cirurgiã." ainda no fim da cirurgia
-FINAL = text_layer([('Mas agora,', F_FINAL), ('como cirurgiã.', F_FINAL)], None, 16, H * .15)
+FINAL = text_layer([('Mas agora,', F_FINAL), ('como cirurgiã.', F_FINAL)], None, 16, CAP_Y)
 def fade(lay, a):
     l = lay.copy(); l.putalpha(l.split()[3].point(lambda v: int(v * a))); return l
 
