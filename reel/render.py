@@ -10,7 +10,10 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_final.mp4'
+# --sem-titulo: abre direto no contador (1.095), sem "Essa é minha arte."
+SHOW_TITLE = '--sem-titulo' not in sys.argv
+_args = [a for a in sys.argv[1:] if not a.startswith('--')]
+OUT = _args[0] if _args else M + ('/reel_final.mp4' if SHOW_TITLE else '/reel_final_sem_titulo.mp4')
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -331,7 +334,7 @@ def comp(dst, lay, x, y):
 def frame(t):
     if t < T_HOLD_END:
         im = bg_at(t).convert('RGBA')
-        if t < T_TITLE_END:
+        if t < T_TITLE_END and SHOW_TITLE:
             im.alpha_composite(TITLE)
             return im
         if EYE_T and EYE_T <= t < EYE_T + EYE_PAUSE:
