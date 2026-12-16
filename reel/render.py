@@ -10,11 +10,11 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v8.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_final.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
-TOTAL_DAYS, FINAL_DAYS = 1095, 75
+TOTAL_DAYS, FINAL_DAYS = 1095, 74   # 16/12/2026 -> 1/3/2027: 15 + 31 + 28
 FD = os.path.dirname(os.path.abspath(__file__)) + '/fonts/'
 FSERIF = FD + 'InstrumentSerif-Regular.ttf'
 FITAL = FD + 'InstrumentSerif-Italic.ttf'
@@ -289,7 +289,7 @@ for yy in range(int(H * .42)):
     _ga[H - 1 - yy, :] = int(200 * (1 - yy / (H * .42)) ** 1.2)   # escurece embaixo
 GRAD.putalpha(Image.fromarray(_ga))
 # frase entra linha a linha enquanto ela opera
-PH_LINES = ['75 dias para continuar', 'vestindo a minha', 'roupa mais cara...']
+PH_LINES = [f'{FINAL_DAYS} dias para continuar', 'vestindo a minha', 'roupa mais cara...']
 PH_AT = [0.25, 1.1, 1.95]
 _full = text_layer([(l, F_PHRASE) for l in PH_LINES], None, 22, CAP_Y)
 _hs = [F_PHRASE.getbbox(l)[3] - F_PHRASE.getbbox(l)[1] for l in PH_LINES]
