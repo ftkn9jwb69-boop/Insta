@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v2.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v3.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -234,19 +234,24 @@ def num_layer(v):
         _num_cache[v] = text_layer([(s, F_NUM), ('dias', F_DIAS)], None, 34, H * .46)
     return _num_cache[v]
 
-F_PHRASE = ImageFont.truetype(FSERIF, 84)
+F_PHRASE = ImageFont.truetype(FSERIF, 92)
 F_FINAL = ImageFont.truetype(FITAL, 128)
 GRAD = Image.new('RGBA', (W, H), (0, 0, 0, 0))
 _ga = np.zeros((H, W), np.uint8)
 for yy in range(int(H * .42)):
-    _ga[yy, :] = int(150 * (1 - yy / (H * .42)) ** 1.3)
+    _ga[yy, :] = int(185 * (1 - yy / (H * .42)) ** 1.2)
 GRAD.putalpha(Image.fromarray(_ga))
 # frase entra linha a linha enquanto ela opera
 PH_LINES = ['75 dias para continuar', 'vestindo a minha', 'roupa mais cara...']
 PH_AT = [0.25, 1.1, 1.95]
-def phrase_layer(nlines):
-    return text_layer([(l if i < nlines else ' ', F_PHRASE) for i, l in enumerate(PH_LINES)], None, 22, H * .15)
-PHRASES = [None] + [phrase_layer(k) for k in (1, 2, 3)]
+_full = text_layer([(l, F_PHRASE) for l in PH_LINES], None, 22, H * .15)
+_hs = [F_PHRASE.getbbox(l)[3] - F_PHRASE.getbbox(l)[1] for l in PH_LINES]
+_y0 = H * .15 - (sum(_hs) + 22 * 2) / 2
+LINE_LAYERS = []
+for i in range(3):   # cada linha recortada do mesmo layout, para não pular de posição
+    top = _y0 + sum(_hs[:i]) + 22 * i - 11; bot = top + _hs[i] + 22
+    m = Image.new('L', (W, H), 0); ImageDraw.Draw(m).rectangle([0, top - 6, W, bot + 6], fill=255)
+    l = Image.new('RGBA', (W, H), (0, 0, 0, 0)); l.paste(_full, (0, 0), m); LINE_LAYERS.append(l)
 FINAL_AT = OP_DUR - 1.3   # "Mas agora, como cirurgiã." ainda no fim da cirurgia
 FINAL = text_layer([('Mas agora,', F_FINAL), ('como cirurgiã.', F_FINAL)], None, 16, H * .15)
 def fade(lay, a):
@@ -302,16 +307,13 @@ def frame(t):
             prev = frame(T_HOLD_END - 1e-3).convert('RGB')
             im = Image.blend(prev, im.convert('RGB'), lt / 0.3).convert('RGBA')
         im.alpha_composite(GRAD)
-        n = sum(lt >= a for a in PH_AT)
-        if n and lt < FINAL_AT:
-            base = PHRASES[n - 1] if n > 1 else None
-            if base: im.alpha_composite(base)
-            im.alpha_composite(fade(PHRASES[n], min(1, (lt - PH_AT[n - 1]) / 0.4)) if n == 1 else
-                               fade(PHRASES[n], min(1, (lt - PH_AT[n - 1]) / 0.4)))
-        elif lt >= FINAL_AT:
-            a = min(1, (lt - FINAL_AT) / 0.35)
-            im.alpha_composite(fade(PHRASES[3], 1 - a))
-            im.alpha_composite(fade(FINAL, a))
+        out = min(1, max(0, (lt - FINAL_AT) / 0.35))
+        for i, at in enumerate(PH_AT):
+            a = min(1, max(0, (lt - at) / 0.4)) * (1 - out)
+            if a > 0:
+                im.alpha_composite(fade(LINE_LAYERS[i], a))
+        if out > 0:
+            im.alpha_composite(fade(FINAL, out))
         return im
     k = min(int((t - T_OP_END) * FPS), len(TOUCA) - 1)
     im = Image.fromarray(TOUCA[k]).convert('RGBA')
