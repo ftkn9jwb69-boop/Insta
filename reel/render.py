@@ -44,8 +44,9 @@ VIDS = {29: (0.3, None), 31: (1.0, None), 47: (0.0, None), 48: (0.4, None),
 SPEED = {16: .6}   # olho marejando em câmera lenta
 # seleção da v2 (escolhida pela autora), fotos e vídeos intercalados
 # 70 -> 36 (balões de luva) sempre juntas e nessa ordem
-ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 19, 9, 26, 27, 34, 35, 47,
-         37, 76, 38, 40, 48, 77, 42, 73, 57, 78, 59, 74, 61, 62, 64]
+# todas as fotos dos arquivos de 15/12 e 16/12 entram no vídeo
+ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 19, 7, 9, 26, 27, 34, 35, 47,
+         54, 37, 76, 72, 38, 40, 48, 77, 42, 73, 57, 78, 59, 74, 61, 62, 64]
 # aparecem sozinhas e maiores, centralizadas; as seguintes entram por cima delas
 FEATURED = {31, 8, 47, 40, 59, 62, 64}
 # entram inclinadas, em diagonal, logo depois da 8: (graus, x, y em fração da tela)
