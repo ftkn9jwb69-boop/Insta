@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 M = '/home/user/Insta/material'
 TMP = '/tmp/claude-0/s/309191132460/scratchpad/render'
 os.makedirs(TMP, exist_ok=True)
-OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v7.mp4'
+OUT = sys.argv[1] if len(sys.argv) > 1 else M + '/reel_v8.mp4'
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
@@ -50,7 +50,8 @@ ORDER = [31, 71, 69, 8, 4, 5, 70, 36, 16, 75, 10, 29, 19, 7, 9, 26, 27, 34, 35, 
 # aparecem sozinhas e maiores, centralizadas; as seguintes entram por cima delas
 FEATURED = {31, 8, 47, 40, 59, 62, 64}
 # entram inclinadas, em diagonal, logo depois da 8: (graus, x, y em fração da tela)
-TILT = {4: (-7, .40, .22), 5: (6, .03, .50)}
+# escadinha em diagonal: 8 no alto à esquerda, 4 no meio, 5 embaixo à direita (x, y do canto)
+CASCADE = {8: (.03, .03), 4: (.23, .30), 5: (.41, .58)}
 # fim da contagem: três fotos na horizontal empilhadas (64 fica, 71 e 69 entram embaixo)
 STACK = {}   # a 64 fecha sozinha
 LONG = {59: 1.3}   # fica mais tempo na tela
@@ -138,8 +139,8 @@ def counter_value(t):
 # ---------------------------------------------------------------- mosaic schedule
 rnd = random.Random(7)
 # centros das fotos bem perto das bordas (podem vazar um pouco para fora da tela)
-REGIONS = [(.10, .22, .08, .22), (.78, .90, .10, .26), (.08, .20, .42, .58), (.80, .92, .40, .58),
-           (.10, .22, .76, .92), (.78, .90, .74, .90)]
+REGIONS = [(.20, .30, .12, .24), (.70, .80, .14, .28), (.20, .30, .44, .56), (.70, .80, .42, .58),
+           (.20, .30, .74, .86), (.70, .80, .72, .86)]
 SLOTS = [(.06, .05), (.48, .08), (.08, .38), (.44, .36), (.10, .62), (.46, .60), (.26, .20), (.28, .50)]
 
 def schedule():
@@ -162,7 +163,7 @@ def schedule():
         hold = LONG.get(n, hold)
         nxt = t + hold
         slot = rnd.choice([s for s in range(6) if s != last_slot]); last_slot = slot
-        wfrac = .84 if feat or n in STACK else .56 if isvid else rnd.uniform(.46, .58)
+        wfrac = .56 if n in CASCADE else .84 if feat or n in STACK else .56 if isvid else rnd.uniform(.46, .58)
         items.append(dict(n=n, t=t, slot=slot, wfrac=wfrac, vid=isvid, feat=feat))
     return items, order[k:]
 
@@ -196,7 +197,7 @@ for it in ITEMS:
     else:
         im0 = load_img(it['n'])
         th = int(tw * im0.height / im0.width)
-        lim = .62 if it['feat'] or it['n'] in STACK else .42
+        lim = .40 if it['n'] in CASCADE else .62 if it['feat'] or it['n'] in STACK else .42
         if th > H * lim:
             th = int(H * lim); tw = int(th * im0.width / im0.height)
         im0 = im0.resize((tw, th), Image.LANCZOS)
@@ -205,16 +206,14 @@ for it in ITEMS:
     reg = REGIONS[it['slot'] % len(REGIONS)]
     x = int(rnd.uniform(reg[0], reg[1]) * W - im0.width / 2)
     y = int(rnd.uniform(reg[2], reg[3]) * H - im0.height / 2)
-    x = max(-int(im0.width * .22), min(W - int(im0.width * .78), x))
-    y = max(-int(im0.height * .12), min(H - int(im0.height * .88), y))
+    # perto das bordas, mas a foto aparece inteira (no máximo 15 px para fora)
+    x = max(-15, min(W - im0.width + 15, x)); y = max(20, min(H - im0.height - 20, y))
     if it['feat']:   # centralizada, acima do contador
         x = (W - im0.width) // 2; y = int(H * .06)
     if it['n'] in STACK:
         x = (W - im0.width) // 2; y = int(H * STACK[it['n']])
-    if it['n'] in TILT:
-        ang, fx, fy = TILT[it['n']]
-        im0 = im0.convert('RGBA').rotate(ang, Image.BICUBIC, expand=True)
-        it['img'] = im0; x, y = int(W * fx), int(H * fy)
+    if it['n'] in CASCADE:
+        x, y = int(W * CASCADE[it['n']][0]), int(H * CASCADE[it['n']][1])
     it['pos'] = (x, y)
     it['shadow'] = shadowed(im0) if im0.mode != 'RGBA' else shadowed_alpha(im0)
 
