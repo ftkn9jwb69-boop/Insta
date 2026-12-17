@@ -17,7 +17,7 @@ OUT = _args[0] if _args else M + ('/reel_final.mp4' if SHOW_TITLE else '/reel_fi
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
-TOTAL_DAYS, FINAL_DAYS = 1095, 74   # 16/12/2026 -> 1/3/2027: 15 + 31 + 28
+TOTAL_DAYS, FINAL_DAYS = 1095, 73   # 17/12/2026 -> 1/3/2027: 14 + 31 + 28
 FD = os.path.dirname(os.path.abspath(__file__)) + '/fonts/'
 FSERIF = FD + 'InstrumentSerif-Regular.ttf'
 FITAL = FD + 'InstrumentSerif-Italic.ttf'
